@@ -226,41 +226,40 @@ static Step execute_br_instruction(Interpreter *interpreter, IR_Instruction *ins
     return (Step){.kind = STEP_JUMP, .jump_block = target};
 }
 
+static int64_t read_integer_value_from_address(Interpreter *interpreter, IR_Instruction *instruction, IR_Value *value, uint8_t *address) {
+    switch (value->type->kind) {
+    case IR_TYPE__I8:
+        return (int64_t)*(int8_t *)address;
+    case IR_TYPE__I16:
+        return (int64_t)*(int16_t *)address;
+    case IR_TYPE__I32:
+        return (int64_t)*(int32_t *)address;
+    case IR_TYPE__I64:
+    case IR_TYPE__ISIZE:
+        return *(int64_t *)address;
+    case IR_TYPE__U8:
+        return (int64_t)*(uint8_t *)address;
+    case IR_TYPE__U16:
+        return (int64_t)*(uint16_t *)address;
+    case IR_TYPE__U32:
+        return (int64_t)*(uint32_t *)address;
+    case IR_TYPE__U64:
+    case IR_TYPE__USIZE:
+        return (int64_t)*(uint64_t *)address;
+    default:
+        runtime_error(interpreter, instruction->location, "'%.*s' is not an integer", STRING(value->name));
+    }
+}
+
+static int64_t read_integer_value(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, IR_Value *value) {
+    uint8_t *value_address_ = value_address(interpreter, frame_data, value);
+    return read_integer_value_from_address(interpreter, instruction, value, value_address_);
+}
+
 static Step execute_brx_instruction(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, uint8_t *return_address, IR_Block *previous_block) {
     (void)return_address;
     (void)previous_block;
-    uint8_t *value_address_ = value_address(interpreter, frame_data, instruction->arguments.items[0]);
-    int64_t value = 0;
-    switch (instruction->arguments.items[0]->type->kind) {
-    case IR_TYPE__I8:
-        value = (int64_t)*(int8_t *)value_address_;
-        break;
-    case IR_TYPE__I16:
-        value = (int64_t)*(int16_t *)value_address_;
-        break;
-    case IR_TYPE__I32:
-        value = (int64_t)*(int32_t *)value_address_;
-        break;
-    case IR_TYPE__I64:
-    case IR_TYPE__ISIZE:
-        value = *(int64_t *)value_address_;
-        break;
-    case IR_TYPE__U8:
-        value = (int64_t)*(uint8_t *)value_address_;
-        break;
-    case IR_TYPE__U16:
-        value = (int64_t)*(uint16_t *)value_address_;
-        break;
-    case IR_TYPE__U32:
-        value = (int64_t)*(uint32_t *)value_address_;
-        break;
-    case IR_TYPE__U64:
-    case IR_TYPE__USIZE:
-        value = (int64_t)*(uint64_t *)value_address_;
-        break;
-    default:
-        break;
-    }
+    int64_t value = read_integer_value(interpreter, instruction, frame_data, instruction->arguments.items[0]);
     size_t count = instruction->brx_instruction.count;
     size_t index = (value >= 0 && value < (int64_t)(count - 1)) ? (size_t)value : count - 1;
     return (Step){.kind = STEP_JUMP, .jump_block = instruction->brx_instruction.blocks[index]};
@@ -294,37 +293,7 @@ static Step execute_cast_instruction(Interpreter *interpreter, IR_Instruction *i
         *(uint8_t **)result_address = *(uint8_t **)source_address;
         return (Step){.kind = STEP_NEXT};
     }
-    int64_t widened_data = 0;
-    switch (source_value->type->kind) {
-    case IR_TYPE__I8:
-        widened_data = (int64_t)*(int8_t *)source_address;
-        break;
-    case IR_TYPE__I16:
-        widened_data = (int64_t)*(int16_t *)source_address;
-        break;
-    case IR_TYPE__I32:
-        widened_data = (int64_t)*(int32_t *)source_address;
-        break;
-    case IR_TYPE__I64:
-    case IR_TYPE__ISIZE:
-        widened_data = *(int64_t *)source_address;
-        break;
-    case IR_TYPE__U8:
-        widened_data = (int64_t)*(uint8_t *)source_address;
-        break;
-    case IR_TYPE__U16:
-        widened_data = (int64_t)*(uint16_t *)source_address;
-        break;
-    case IR_TYPE__U32:
-        widened_data = (int64_t)*(uint32_t *)source_address;
-        break;
-    case IR_TYPE__U64:
-    case IR_TYPE__USIZE:
-        widened_data = (int64_t)*(uint64_t *)source_address;
-        break;
-    default:
-        break;
-    }
+    int64_t widened_data = read_integer_value_from_address(interpreter, instruction, source_value, source_address);
     switch (instruction->result.type->kind) {
     case IR_TYPE__I8:
         *(int8_t *)result_address = (int8_t)widened_data;
@@ -1194,9 +1163,8 @@ static Step execute_offset_instruction(Interpreter *interpreter, IR_Instruction 
     uint8_t *result_address = value_address(interpreter, frame_data, &instruction->result);
     if (instruction->offset_instruction.struct_field == NULL) {
         // indexed form: base + index * sizeof(item)
-        size_t index = 0;
-        copy_slot((uint8_t *)&index, value_address(interpreter, frame_data, instruction->arguments.items[1]), instruction->arguments.items[1]->slot.size);
-        *(uint8_t **)result_address = base + index * instruction->offset_instruction.item_size;
+        int64_t index = read_integer_value(interpreter, instruction, frame_data, instruction->arguments.items[1]);
+        *(uint8_t **)result_address = base + index * (int64_t)instruction->offset_instruction.item_size;
     } else {
         *(uint8_t **)result_address = base + instruction->offset_instruction.field_offset;
     }

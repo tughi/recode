@@ -1,0 +1,39 @@
+; exit: 7
+
+; a negative index of any signed type moves the pointer back
+
+; let numbers = [1, 2, 4, 8]
+; let last = ^numbers[3]
+; return last[-1] + last[-2] + last[-3]
+
+$main(): i32 {
+@1:
+  %numbers.ptr: [[4]i32] = alloc [4]i32
+  %0: i32 = const 0
+  %1: i32 = const 1
+  %2: i32 = const 2
+  %3: i32 = const 3
+  %4: i32 = const 4
+  %8: i32 = const 8
+  %first.ptr: [i32] = offset %numbers.ptr %0
+  store %first.ptr %1
+  %second.ptr: [i32] = offset %numbers.ptr %1
+  store %second.ptr %2
+  %third.ptr: [i32] = offset %numbers.ptr %2
+  store %third.ptr %4
+  %last.ptr: [i32] = offset %numbers.ptr %3
+  store %last.ptr %8
+  %last: [*]i32 = cast %last.ptr
+  %back1: i8 = const -1
+  %back2: i16 = const -2
+  %back3: i32 = const -3
+  %a.ptr: [i32] = offset %last %back1
+  %b.ptr: [i32] = offset %last %back2
+  %c.ptr: [i32] = offset %last %back3
+  %a: i32 = load %a.ptr
+  %b: i32 = load %b.ptr
+  %c: i32 = load %c.ptr
+  %ab: i32 = add %a %b
+  %abc: i32 = add %ab %c
+  ret %abc
+}
