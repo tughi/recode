@@ -528,6 +528,7 @@ static IR_Block *alloc_block(size_t label, Source_Location location) {
     block->label = label;
     block->location = location;
     block->instructions = (IR_Instruction_List){0};
+    block->phi_instruction_count = 0;
     block->execution_count = 0;
     return block;
 }
@@ -922,6 +923,7 @@ static IR_Instruction *parse_value_instruction(Parser *parser) {
         if (count == 0) {
             parse_error_current(parser, "Phi requires at least one entry");
         }
+        instruction->phi_instruction.back_slot = reserve_frame_slot(&parser->function_frame_size, result_type);
         return instruction;
     }
 
@@ -1938,6 +1940,9 @@ static IR_Function *parse_function(Parser *parser, IR_Value_Name function_name) 
 
             IR_Instruction *instruction = parse_instruction(parser);
             ir_instruction_list_add(&block->instructions, instruction);
+            if (instruction->kind == IR_INSTRUCTION__PHI) {
+                block->phi_instruction_count++;
+            }
         }
     }
 

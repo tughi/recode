@@ -1243,17 +1243,23 @@ static Step execute_or_u64_instruction(Interpreter *interpreter, IR_Instruction 
     return (Step){.kind = STEP_NEXT};
 }
 
-static Step execute_phi_instruction(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, uint8_t *return_address, IR_Block *previous_block) {
-    (void)return_address;
+static void read_phi_value(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, IR_Block *previous_block) {
     for (size_t i = 0; i < instruction->arguments.size; i++) {
         if (instruction->phi_instruction.blocks[i] == previous_block) {
             uint8_t *source_address = value_address(interpreter, frame_data, instruction->arguments.items[i]);
-            uint8_t *result_address = value_address(interpreter, frame_data, &instruction->result);
-            copy_slot(result_address, source_address, instruction->result.slot.size);
-            return (Step){.kind = STEP_NEXT};
+            copy_slot(frame_data + instruction->phi_instruction.back_slot.offset, source_address, instruction->result.slot.size);
+            return;
         }
     }
     runtime_error(interpreter, instruction->location, "Phi '%.*s' has no entry for predecessor @%zu", STRING(instruction->result.name), previous_block == NULL ? 0 : previous_block->label);
+}
+
+static Step execute_phi_instruction(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, uint8_t *return_address, IR_Block *previous_block) {
+    (void)return_address;
+    (void)previous_block;
+    uint8_t *result_address = value_address(interpreter, frame_data, &instruction->result);
+    copy_slot(result_address, frame_data + instruction->phi_instruction.back_slot.offset, instruction->result.slot.size);
+    return (Step){.kind = STEP_NEXT};
 }
 
 static Step execute_placeholder_instruction(Interpreter *interpreter, IR_Instruction *instruction, uint8_t *frame_data, uint8_t *return_address, IR_Block *previous_block) {
@@ -2400,6 +2406,15 @@ static void run_function(Interpreter *interpreter, IR_Function *function, uint8_
 
     IR_Block *previous_block = NULL;
     while (true) {
+        size_t phi_instruction_count = frame.block->phi_instruction_count;
+        for (size_t i = 0; phi_instruction_count > 0; i++) {
+            IR_Instruction *instruction = frame.block->instructions.items[i];
+            if (instruction->kind == IR_INSTRUCTION__PHI) {
+                read_phi_value(interpreter, instruction, frame_data, previous_block);
+                phi_instruction_count--;
+            }
+        }
+
         bool terminated = false;
         for (size_t i = 0; i < frame.block->instructions.size; i++) {
             IR_Instruction *instruction = frame.block->instructions.items[i];

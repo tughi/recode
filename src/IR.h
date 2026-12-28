@@ -172,6 +172,7 @@ typedef struct IR_Offset_Instruction {
 typedef struct IR_Phi_Instruction {
     size_t *labels;
     IR_Block **blocks;
+    Frame_Slot back_slot; // used during phi read phase to freeze the incoming value
 } IR_Phi_Instruction;
 
 typedef struct IR_Struct_Instruction {
@@ -263,6 +264,7 @@ struct IR_Block {
     size_t label;
     Source_Location location;
     IR_Instruction_List instructions;
+    size_t phi_instruction_count;
     uint64_t execution_count;
 };
 

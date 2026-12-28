@@ -399,7 +399,7 @@ Bitwise OR.
 
 ### `phi`
 
-SSA phi function. Selects a value based on the predecessor basic block.
+SSA phi function. Takes the value that the argument for the predecessor basic block had at the end of that block. All phis of a block must come before its other instructions.
 
 ```
 %result: bool = phi @1 %val_from_block1 @4 %val_from_block4
