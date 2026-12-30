@@ -1128,20 +1128,25 @@ static Step execute_neg_instruction(Interpreter *interpreter, IR_Instruction *in
     uint8_t *result_address = value_address(interpreter, frame_data, &instruction->result);
     switch (instruction->result.type->kind) {
     case IR_TYPE__I8:
+    case IR_TYPE__U8:
         *(int8_t *)result_address = -*(int8_t *)source_address;
         break;
     case IR_TYPE__I16:
+    case IR_TYPE__U16:
         *(int16_t *)result_address = -*(int16_t *)source_address;
         break;
     case IR_TYPE__I32:
+    case IR_TYPE__U32:
         *(int32_t *)result_address = -*(int32_t *)source_address;
         break;
     case IR_TYPE__I64:
     case IR_TYPE__ISIZE:
+    case IR_TYPE__U64:
+    case IR_TYPE__USIZE:
         *(int64_t *)result_address = -*(int64_t *)source_address;
         break;
     default:
-        break;
+        runtime_error(interpreter, instruction->location, "'%.*s' is not an integer", STRING(instruction->result.name));
     }
     return (Step){.kind = STEP_NEXT};
 }
