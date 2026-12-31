@@ -13,12 +13,14 @@
 #include <unistd.h>
 
 #define INTERPRETER_STACK_SIZE (8 * 1024 * 1024)
+#define INTERPRETER_MAX_CALL_DEPTH 1000
 
 struct Interpreter {
     IR_Module *module;
     uint8_t *globals_data;
     uint8_t *stack_data;
     size_t stack_used;
+    size_t call_depth;
     Observer *observer;
     Call_Frame *current_frame;
     bool aborted;
@@ -34,6 +36,11 @@ static void print_runtime_error(Interpreter *interpreter, Source_Location locati
     vfprintf(stderr, format, args);
     va_end(args);
     fprintf(stderr, "\n");
+
+    Call_Frame *frame = interpreter->current_frame;
+    for (size_t i = 0; i < 20 && frame != NULL && frame->instruction != NULL; i++, frame = frame->caller) {
+        fprintf(stderr, "  %zu:%zu: in '%.*s'\n", frame->instruction->location.line, frame->instruction->location.column, STRING(frame->function->name));
+    }
 }
 
 #define runtime_error(interpreter, location, ...)                \
@@ -2353,11 +2360,15 @@ static void run_function(Interpreter *interpreter, IR_Function *function, uint8_
     }
 
     size_t frame_size = (function->frame_size + 7) & ~(size_t)7;
+    if (interpreter->call_depth == INTERPRETER_MAX_CALL_DEPTH) {
+        runtime_error(interpreter, call_location, "Maximum function call depth reached: %d", INTERPRETER_MAX_CALL_DEPTH);
+    }
     if (interpreter->stack_used + frame_size > INTERPRETER_STACK_SIZE) {
         runtime_error(interpreter, call_location, "Stack overflow calling '%.*s'", STRING(function->name));
     }
     uint8_t *frame_data = interpreter->stack_data + interpreter->stack_used;
     interpreter->stack_used += frame_size;
+    interpreter->call_depth++;
     memset(frame_data, 0, function->frame_size);
     for (size_t i = 0; i < argument_count; i++) {
         IR_Value *parameter_value = function->parameters.items[i];
@@ -2398,6 +2409,7 @@ static void run_function(Interpreter *interpreter, IR_Function *function, uint8_
             if (interpreter->aborted) {
                 interpreter->current_frame = frame.caller;
                 interpreter->stack_used -= frame_size;
+                interpreter->call_depth--;
                 if (profiling) {
                     profile_function_exit(interpreter, function, profile_start, child_time, caller_child_time, call, caller_call);
                 }
@@ -2419,6 +2431,7 @@ static void run_function(Interpreter *interpreter, IR_Function *function, uint8_
             // STEP_RETURN
             interpreter->current_frame = frame.caller;
             interpreter->stack_used -= frame_size;
+            interpreter->call_depth--;
             if (profiling) {
                 profile_function_exit(interpreter, function, profile_start, child_time, caller_child_time, call, caller_call);
             }
